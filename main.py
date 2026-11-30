@@ -37,12 +37,11 @@ def main():
             game.launch_game()
             Affichage.display_vue(VueGameOver(), len(OPTIONS_GAME_OVER))
         elif choix == 1:  # Charger une partie
-            sauvegarde = Game.load_game()
-            Affichage.display_vue(VueChargerSauvegarde(sauvegarde), len(OPTIONS_CHARGER_SAUVEGARDE))
+            game = Game(None)
+            game.show_saves()
         elif choix == 2:  # Leaderboard
-            #Recupere le leaderboard depuis la base de données et l'affiche
-            leaderboard = Game.mongo_client["game_db"]["saves"].find().sort("score", -1)
-            Affichage.display_vue(VueLeaderboard(leaderboard), 0)
+            game = Game(None)       
+            game.show_leaderboard()
         elif choix == 3:  # Quitter
             Affichage.display_vue(VueGameOver(), len(OPTIONS_GAME_OVER))
             break

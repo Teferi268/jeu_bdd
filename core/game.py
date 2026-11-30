@@ -3,7 +3,8 @@ from core.player import Player
 from db.db_init import *
 from pymongo import MongoClient
 from ui.vues import VueLeaderboard
-
+from ui.affichage import Affichage
+from ui.vues import VueChargerSauvegarde
 
 class Game:
     def __init__(self, player: Player):
@@ -58,9 +59,20 @@ class Game:
         print(f"score final de {self.player.name} : {self.player.score}")
 
     def show_leaderboard(self):
-        VueLeaderboard(self.mongo_client["game_db"]["scores"].find().sort("score", -1).limit(10))
-        
+        documents = self.mongo_client["game_db"]["scores"].find().sort("score", -1).limit(10)
+        scores = [ScoreDB(player_name=doc["player_name"], score=doc["score"]) for doc in documents]
+        Affichage.display_vue(VueLeaderboard(scores))
 
+    def show_saves(self):
+        documents = self.mongo_client["game_db"]["saves"].find()
+        saves = [SaveDB(
+            player_name=doc["player_name"],
+            score=doc["score"],
+            equipe=[CharacterSaveDB(**char) for char in doc["equipe"]],
+            monsters=[MonsterSaveDB(**mon) for mon in doc["monsters"]],
+            inventaire=doc["inventaire"]
+        ) for doc in documents]
+        Affichage.display_vue(VueChargerSauvegarde(saves), len(saves))
 
     def exit_game(self):
         self.save_game()
