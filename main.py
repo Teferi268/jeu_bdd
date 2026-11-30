@@ -9,6 +9,8 @@ from ui.vues import (
     VueEcranTitre,
     VueGameOver,
     VueSelectionEquipe,
+    VueChargerSauvegarde,
+    VueLeaderboard,
 )
 
 
@@ -35,11 +37,12 @@ def main():
             game.launch_game()
             Affichage.display_vue(VueGameOver(), len(OPTIONS_GAME_OVER))
         elif choix == 1:  # Charger une partie
-            game = Game(None)
-            game.load_game()
+            sauvegarde = Game.load_game()
+            Affichage.display_vue(VueChargerSauvegarde(sauvegarde), len(OPTIONS_CHARGER_SAUVEGARDE))
         elif choix == 2:  # Leaderboard
-            game = Game(None)
-            game.show_leaderboard()
+            #Recupere le leaderboard depuis la base de données et l'affiche
+            leaderboard = Game.mongo_client["game_db"]["saves"].find().sort("score", -1)
+            Affichage.display_vue(VueLeaderboard(leaderboard), 0)
         elif choix == 3:  # Quitter
             Affichage.display_vue(VueGameOver(), len(OPTIONS_GAME_OVER))
             break
