@@ -45,8 +45,11 @@ class Game:
         return save_data
 
     def load_game(self, player_name: str):
-        return self.mongo_client["game_db"]["saves"].find_one({"player_name": player_name})
+        save_data = SaveDB.find_all(self.mongo_client["game_db"]["saves"])
 
+        choix = Affichage.display_vue(VueChargerSauvegarde(save_data), len(save_data))
+        self.player = save_data[choix]
+        self.vague = save_data[choix].vague
 
     def launch_game(self):
         while self.player.is_team_alive():
