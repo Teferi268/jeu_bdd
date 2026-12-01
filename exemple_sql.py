@@ -1,56 +1,32 @@
 import sqlite3
 
-Connect to the SQLite database (or create it if it doesn't exist)
-conn = sqlite3.connect('db.db')
-cursor = conn.cursor()
-
-difficulty = 'facile'
-monster_name = 'Gobelin'
-
-Execute a query to fetch all monsters with their details
-cursor.execute(f"""SELECT monstre.nom, monstre.points_de_vie, monstre.attaque, vague_monstre.quantite
-FROM vague
-JOIN vague_monstre
-  ON vague.id=vague_monstre.vague_id
-JOIN monstre
-  ON vague_monstre.monstre_id=monstre.id
-WHERE vague.difficulte = '{difficulty}' AND monstre.nom = '{monster_name}';
-""")
-monsters = cursor.fetchone()
-
-Print the fetched monsters
-if monsters:
-    nom, points_de_vie, attaque, quantite = monsters
-    print(
-        f"Nom: {nom}, Points de vie: {points_de_vie}, Attaque: {attaque}, Quantité: {quantite}")
-
-Close the database connection
-conn.close()
-import sqlite3
-
 # Connect to the SQLite database (or create it if it doesn't exist)
-conn = sqlite3.connect('db.db')
+conn = sqlite3.connect('jeu_bdd.db')
 cursor = conn.cursor()
 
-difficulty = 'facile'
+difficulties = '1'
 monster_name = 'Gobelin'
 
 # Execute a query to fetch all monsters with their details
-cursor.execute(f"""SELECT monstre.nom, monstre.points_de_vie, monstre.attaque, vague_monstre.quantite
-FROM vague
-JOIN vague_monstre
-  ON vague.id=vague_monstre.vague_id
-JOIN monstre
-  ON vague_monstre.monstre_id=monstre.id
-WHERE vague.difficulte = '{difficulty}' AND monstre.nom = '{monster_name}';
+
+cursor.execute(f"""
+SELECT Monstres.name, Monstres.hp, Monstres.attack, Monstres.defense
+FROM Vagues
+JOIN Monstres_Vagues
+    ON Vagues.id=Monstres_Vagues.id_vague
+JOIN Monstres
+    ON Monstres_Vagues.id_monstres=id_monstres
+WHERE Vagues.start_number = '{difficulties}' AND Monstres.name = '{monster_name}';
+
 """)
 monsters = cursor.fetchone()
 
 # Print the fetched monsters
 if monsters:
-    nom, points_de_vie, attaque, quantite = monsters
+    nom, points_de_vie, attaque, defense = monsters
     print(
-        f"Nom: {nom}, Points de vie: {points_de_vie}, Attaque: {attaque}, Quantité: {quantite}")
+        f"Nom: {nom}, Points de vie: {points_de_vie}, Attaque: {attaque}, Défense: {defense}")
 
 # Close the database connection
 conn.close()
+import sqlite3

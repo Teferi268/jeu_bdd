@@ -1,3 +1,5 @@
+import sqlite3
+
 """Couche d'accès aux données MongoDB (DTO + requêtes).
 
 Les classes de ce fichier représentent les documents stockés en base.
@@ -36,12 +38,13 @@ class CharacterDB:
 
     @classmethod
     def find_by_name(cls, db, name: str) -> Optional["CharacterDB"]:
-        result = db["characters"].find_one({"name": name})
+        result = db.execute("SELECT * FROM characters WHERE name = ?", (name,)).fetchone()
         return cls.from_dict(result) if result else None
 
     @classmethod
     def find_all(cls, db) -> List["CharacterDB"]:
-        return [cls.from_dict(result) for result in db["characters"].find()]
+        result = db.execute("SELECT * FROM characters").fetchall()
+        return [cls.from_dict(row) for row in result]
 
 
 @dataclass
@@ -74,13 +77,13 @@ class MonsterDB:
 
     @classmethod
     def find_all(cls, db) -> List["MonsterDB"]:
-        return [cls.from_dict(db, result) for result in db["monsters"].find()]
+        result = db.execute("SELECT * FROM monsters").fetchall()
+        return [cls.from_dict(db, row) for row in result]
 
     @classmethod
     def find_by_name(cls, db, name: str) -> Optional["MonsterDB"]:
-        result = db["monsters"].find_one({"name": name})
+        result = db.execute("SELECT * FROM monsters WHERE name = ?", (name,)).fetchone()
         return cls.from_dict(db, result) if result else None
-
     def to_enemy(self, db, difficulty: "Difficulty") -> "Enemy":
         """Construit un ennemi de jeu avec les multiplicateurs du lap appliqués."""
         from game_classes import Enemy
@@ -114,11 +117,15 @@ class ScoreDB:
 
     @classmethod
     def get_leaderboard(cls, db, limit: int = 10) -> List["ScoreDB"]:
-        results = db["scores"].find().sort("score", -1).limit(limit)
-        return [cls.from_dict(result) for result in results]
+        result = db.execute("SELECT * FROM scores ORDER BY score DESC LIMIT ?", (limit,)).fetchall()
+        return [cls.from_dict(row) for row in result]
 
     def save(self, db) -> None:
-        db["scores"].insert_one(self.__dict__())
+        db.execute(
+            "INSERT OR REPLACE INTO scores (player_name, score) VALUES (?, ?)",
+            (self.player_name, self.score)
+        )
+        db.commit()
 
 
 @dataclass
@@ -195,8 +202,9 @@ class SaveDB:
 
     @classmethod
     def find_all(cls, db) -> List["SaveDB"]:
+        result = db.execute("SELECT * FROM saves ORDER BY player_name ASC").fetchall()
         return [cls.from_dict(db, result)
-                for result in db["saves"].find().sort("player_name", 1)]
+                for result in result]
 
     @classmethod
     def find_by_player(cls, db, player_name: str) -> Optional["SaveDB"]:
