@@ -218,13 +218,11 @@ class SaveDB:
         return cls.from_dict(db, row) if row else None
 
     def save(self, db) -> None:
-        lap = VagueDB.get_lap(db, self.vague_actuelle)
-        difficulty = Difficulty.get_difficulty(db, lap)
         with db.connection:
             #Supprime l'ancienne save
             self.delete(db, self.player_name)
             #recupeer l'id de la save qu'on vient de faire
-            save_id = self._insert_save(db)
+            save_id = self._insert_save(db, self.player_name, self.score, self.vague_actuelle)
             #save la team
             self._save_team(db, save_id)
             #save les monstres
@@ -234,23 +232,41 @@ class SaveDB:
 
     @classmethod
     def _insert_save(cls, db, player_name: str, score: int, vague_actuelle: int) -> int:
-        pass
+        db.execute("INSERT INTO saves (player_name, score, vague_actuelle) VALUES (?, ?, ?)", (player_name, score, vague_actuelle))
+        return db.lastrowid
 
     @classmethod
     def _save_team(cls, db, save_id: int) -> None:
-        pass
-
+        #Permet de sauvegarder l'équipe du joueur dans la base de données
+        equipe = db.execute("SELECT id, name, hp FROM Character WHERE id IN (SELECT id_character FROM equipe WHERE id_saves = ?)", (save_id,)).fetchall()
+        for char in equipe:
+            db.execute("INSERT INTO equipe (id_saves, id_character, hp_actuelle) VALUES (?, ?, ?)", (save_id, char["id"], char["hp"]))
+            #save l'inventaire de chaque personnage
+            cls.save_inventaire_perso(db, save_id, char["name"], char["id"])
+            
+        
+    @classmethod
+    def save_inventaire_perso(cls, db, save_id: int, character_name: str, character_id: int) -> None:
+        inventaire = db.execute("SELECT id_item FROM Character_inventaire WHERE id_character = ?", (character_id,)).fetchall()
+        for item in inventaire:
+            db.execute("INSERT INTO Character_inventaire (id_character, id_item) VALUES (?, ?)", (character_id, item["id_item"]))
     @classmethod
     def _save_monsters(cls, db, save_id: int) -> None:
-        pass
+        monsters = db.execute("SELECT id, name, hp_actuels FROM monstres_saves WHERE id_saves = ?", (save_id,)).fetchall()
+        for mon in monsters:
+            db.execute("INSERT INTO monstres_saves (id_saves, id_monstres, hp_actuels) VALUES (?, ?, ?)", (save_id, mon["id"], mon["hp_actuels"]))
+        
 
     @classmethod
     def _save_inventaire(cls, db, save_id: int) -> None:
-        pass
+        inventaire = db.execute("SELECT id_item FROM inventaire_save WHERE id_save = ?", (save_id,)).fetchall()
+        for item in inventaire:
+            db.execute("INSERT INTO inventaire_save (id_save, id_item) VALUES (?, ?)", (save_id, item["id_item"]))
+        
 
     @classmethod
     def delete(cls, db, player_name: str) -> None:
-        with db :
+        with db.connection :
             db.execute("DELETE FROM saves WHERE player_name = ?", (player_name,))
 
 
