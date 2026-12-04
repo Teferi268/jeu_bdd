@@ -62,7 +62,7 @@ class MonsterDB:
 
     @classmethod
     def from_dict(cls, db, data: Dict) -> "MonsterDB":
-        drop_rows = db.execute("SELECT i.name FROM item i JOIN monstres_item md ON md.id_item = i.id WHERE md.id_monstre = ?",(data["id"],)
+        drop_rows = db.execute("SELECT i.name FROM item i JOIN monstres_item md ON md.id_item = i.id WHERE md.id_monstres = ?",(data["id"],)
         ).fetchall()
         return cls(
             name=data["name"],
@@ -86,7 +86,7 @@ class MonsterDB:
 
     def to_enemy(self, db, difficulty: "Difficulty") -> "Enemy":
         """Construit un ennemi de jeu avec les multiplicateurs du lap appliqués."""
-        from core.game_classes import Enemy
+        from game_classes import Enemy
 
         hp = int(self.hp * difficulty.health_multiplier)
         return Enemy(
@@ -185,23 +185,23 @@ class SaveDB:
 
     @classmethod
     def from_dict(cls, db, data: Dict[str, Any]) -> "SaveDB":
-        equipe_rows = db.execute("SELECT se.id, c.name, se.hp FROM equipe se JOIN Character c ON c.id = se.id_character WHERE se.id_save = ?", (data["id"],)).fetchall()
+        equipe_rows = db.execute("SELECT se.id, se.id_character, se.hp_actuelle, c.name AS name, se.hp_actuelle AS hp FROM equipe se JOIN Character c ON c.id = se.id_character WHERE se.id_saves = ?", (data["id"],)).fetchall()
         equipe = []
         for eq in equipe_rows:
-            equipement_rows = db.execute("SELECT i.name FROM item i JOIN Character_inventaire see ON see.id_item = i.id WHERE see.id_save_equipe = ?", (eq["id"],)).fetchall()
+            equipement_rows = db.execute("""SELECT i.name FROM item i JOIN Character_inventaire see ON see.id_item = i.id WHERE see.id_character = ?""", (eq["id"],)).fetchall()
             equipe.append(CharacterSaveDB(
                 name=eq["name"],
                 hp=eq["hp"],
                 equipement=[Item.get_from_name(db, item["name"]) for item in equipement_rows]
             ))
-        monster_rows = db.execute("SELECT m.name, sm.hp FROM monstres_saves sm JOIN Monstres m ON m.id = sm.id_monstre WHERE sm.id_save = ?", (data["id"],)).fetchall()
-        monsters = [MonsterSaveDB(name=m["name"], hp=m["hp"]) for m in monster_rows]
+        monster_rows = db.execute("SELECT m.name, sm.hp_actuels FROM monstres_saves sm JOIN Monstres m ON m.id = sm.id_monstres WHERE sm.id_saves = ?", (data["id"],)).fetchall()
+        monsters = [MonsterSaveDB(name=m["name"], hp=m["hp_actuels"]) for m in monster_rows]
         inventaire_rows = db.execute("SELECT i.name FROM item i JOIN inventaire_save si ON si.id_item = i.id WHERE si.id_save = ?", (data["id"],)).fetchall()
         inventaire = [Item.get_from_name(db, item["name"]) for item in inventaire_rows]
         return cls(
             player_name=data["player_name"],
             score=data["score"],
-            vague_actuelle=data["current_vague"],
+            vague_actuelle=data["vague_actuelle"],
             equipe=equipe,
             monsters=monsters,
             inventaire=inventaire
@@ -209,7 +209,7 @@ class SaveDB:
     
     @classmethod
     def find_all(cls, db) -> List["SaveDB"]:
-        rows = db.execute("SELECT id, player_name, score, current_vague FROM saves ORDER BY player_name ASC").fetchall()
+        rows = db.execute("SELECT id, player_name, score, vague_actuelle FROM saves ORDER BY player_name ASC").fetchall()
         return [cls.from_dict(db, row) for row in rows]
 
     @classmethod
@@ -220,48 +220,33 @@ class SaveDB:
     def save(self, db) -> None:
         lap = VagueDB.get_lap(db, self.vague_actuelle)
         difficulty = Difficulty.get_difficulty(db, lap)
-        with db:
-            db.execute("DELETE FROM saves WHERE player_name = ?", (self.player_name,))
-            cur = db.execute("INSERT INTO saves (player_name, score, current_vague) VALUES (?, ?, ?)",(self.player_name, self.score, self.vague_actuelle))
-            save_id = cur.lastrowid
-            
-            for char in self.equipe:
-                row = db.execute(
-                    "SELECT id FROM Character WHERE name = ?", (char.name,)
-                ).fetchone()
-                if row is None:
-                    raise ValueError(f"Personnage inconnu : {char.name}")
+        with db.connection:
+            #Supprime l'ancienne save
+            self.delete(db, self.player_name)
+            #recupeer l'id de la save qu'on vient de faire
+            save_id = self._insert_save(db)
+            #save la team
+            self._save_team(db, save_id)
+            #save les monstres
+            self._save_monsters(db, save_id)
+            #save l'inventaire du joueur
+            self._save_inventaire(db, save_id)
 
-                db.execute(
-                    "INSERT INTO equipe (id_saves, id_character, hp_actuelle) VALUES (?, ?, ?)",
-                    (save_id, row["id"], char.hp),
-    )
+    @classmethod
+    def _insert_save(cls, db, player_name: str, score: int, vague_actuelle: int) -> int:
+        pass
 
-            for mon in self.monsters:
-                base_mon = db.execute("SELECT id, hp, attack, defense FROM Monstres WHERE name = ?",(mon.name,)).fetchone()
-                if base_mon is None:
-                    base_mon = db.execute("SELECT id, hp, attack, defense FROM Monstres WHERE name = ?",(mon.name.rsplit(" ", 1)[0],)).fetchone()
-                if base_mon is None:
-                    raise ValueError(f"Monstre inconnu : {mon.name}")
+    @classmethod
+    def _save_team(cls, db, save_id: int) -> None:
+        pass
 
-                max_hp = int(base_mon["hp"] * difficulty.health_multiplier)
-                attack = int(base_mon["attack"] * difficulty.attack_multiplier)
-                defense = int(base_mon["defense"] * difficulty.defense_multiplier)
-                hp = max(0, min(mon.hp, max_hp))
+    @classmethod
+    def _save_monsters(cls, db, save_id: int) -> None:
+        pass
 
-                db.execute("INSERT INTO monstres_saves (id_save, id_monstre, hp, max_hp, attack, defense) VALUES (?, ?, ?, ?, ?, ?)",(save_id, base_mon["id"], hp, max_hp, attack, defense))
-
-            for item in self.inventaire:
-                item_row = db.execute(
-                    "SELECT id FROM item WHERE name = ?",
-                    (item.name,)
-                ).fetchone()
-                if item_row is None:
-                    raise ValueError(f"Item inconnu : {item.name}")
-                db.execute(
-                    "INSERT INTO inventaire_save (id_save, id_item) VALUES (?, ?)",
-                    (save_id, item_row["id"])
-                )
+    @classmethod
+    def _save_inventaire(cls, db, save_id: int) -> None:
+        pass
 
     @classmethod
     def delete(cls, db, player_name: str) -> None:
@@ -305,15 +290,23 @@ class Item:
 
     @classmethod
     def get_from_name(cls, db, name: str) -> "Item":
-        item_data = db.execute("SELECT i.id, i.name, i.item_type, r.name AS rarity, i.consumable FROM item i JOIN Rarity r ON r.id = i.id_rarity WHERE i.name = ?", (name,)).fetchone()
+        item_data = db.execute("SELECT i.id, i.name, i.item_type, r.name AS rarity, i.consumable FROM item i JOIN Rarity r ON r.id = i.rarity WHERE i.name = ?", (name,)).fetchone()
         if item_data is None:
             raise ValueError(f"Item inconnu : {name}")
-        effect_rows = db.execute("SELECT stat, value FROM Item_Effect WHERE id_item = ?", (item_data["id"],)).fetchall()
-        effects = {row["stat"]: row["value"] for row in effect_rows}
+        #Recupere les effets hp,, defense et attack et les met dans un tuple
+        effect_rows = db.execute("""
+            SELECT e.hp, e.defense, e.attack FROM Item_Effect ie JOIN Effect e ON e.id = ie.id_effect WHERE ie.id_item = ?""",(item_data["name"],)).fetchall()
+
+        #On les met dans un dictionaire 
+        effects = {}
+        for row in effect_rows:
+            for stat in ("hp", "attack", "defense"):
+                if row[stat] is not None:
+                    effects[stat] = row[stat]
         return cls(name=item_data["name"], item_type=item_data["item_type"], rarity=item_data["rarity"], effect=effects, consumable=bool(item_data["consumable"]))
 
     def to_game_item(self, db, item_multiplier: float = 1.0) -> "Equipable | Consumable":
-        from core.game_classes import Consumable, Equipable
+        from game_classes import Consumable, Equipable
 
         item_class = Consumable if self.consumable else Equipable
         drop_rate = min(1.0, Item.get_drop_rate(
@@ -361,7 +354,7 @@ class VagueDB:
     def get_enemies(cls, db, vague_bornee: int, lap: int) -> List["Enemy"]:
         wave = cls.get_wave(db, vague_bornee)
         difficulty = Difficulty.get_difficulty(db, lap)
-        monster_rows = db.execute("SELECT m.id, m.name, m.hp, m.defense, m.attack FROM Monstres m JOIN Monstres_Vagues vm ON vm.id_monstre = m.id WHERE vm.id_vague = ? ", (wave["id"],)).fetchall()
+        monster_rows = db.execute("SELECT m.id, m.name, m.hp, m.defense, m.attack FROM Monstres m JOIN Monstres_Vagues vm ON vm.id_monstres = m.id WHERE vm.id_vague = ? ", (wave["id"],)).fetchall()
         possible_monsters = [MonsterDB.from_dict(db, mon) for mon in monster_rows]
         return [mon.to_enemy(db, difficulty) for mon in possible_monsters]
 
