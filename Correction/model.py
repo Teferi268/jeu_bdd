@@ -121,7 +121,7 @@ class ScoreDB:
         return [cls.from_dict(row) for row in rows]
 
     def save(self, db) -> None:
-        with db:
+        with db.connection:
             db.execute("INSERT INTO Score (player_name, score) VALUES (?, ?)", (self.player_name, self.score))
 
 
@@ -224,7 +224,7 @@ class SaveDB:
             #recupeer l'id de la save qu'on vient de faire
             save_id = self._insert_save(db, self.player_name, self.score, self.vague_actuelle)
             #save la team
-            self._save_team(db, save_id)
+            self._save_team(db, save_id, self.equipe)
             #save les monstres
             self._save_monsters(db, save_id)
             #save l'inventaire du joueur
@@ -236,13 +236,21 @@ class SaveDB:
         return db.lastrowid
 
     @classmethod
-    def _save_team(cls, db, save_id: int) -> None:
+    def _save_team(cls, db, save_id: int, equipe: List["Character"]) -> None:
         #Permet de sauvegarder l'équipe du joueur dans la base de données
-        equipe = db.execute("SELECT id, name, hp FROM Character WHERE id IN (SELECT id_character FROM equipe WHERE id_saves = ?)", (save_id,)).fetchall()
-        for char in equipe:
-            db.execute("INSERT INTO equipe (id_saves, id_character, hp_actuelle) VALUES (?, ?, ?)", (save_id, char["id"], char["hp"]))
-            #save l'inventaire de chaque personnage
-            cls.save_inventaire_perso(db, save_id, char["name"], char["id"])
+        for character in equipe:
+            row = db.execute(
+                "SELECT id FROM Character WHERE name = ?",
+                (character.name,)
+            ).fetchone()
+
+            if row is None:
+                raise ValueError(f"Personnage inconnu : {character.name}")
+
+            db.execute(
+                "INSERT INTO equipe (id_saves, id_character, hp_actuelle) VALUES (?, ?, ?)",
+                (save_id, row["id"], character.hp)
+            )
             
         
     @classmethod
@@ -252,7 +260,7 @@ class SaveDB:
             db.execute("INSERT INTO Character_inventaire (id_character, id_item) VALUES (?, ?)", (character_id, item["id_item"]))
     @classmethod
     def _save_monsters(cls, db, save_id: int) -> None:
-        monsters = db.execute("SELECT id, name, hp_actuels FROM monstres_saves WHERE id_saves = ?", (save_id,)).fetchall()
+        monsters = db.execute("SELECT id, id_monstres, hp_actuels FROM monstres_saves WHERE id_saves = ?", (save_id,)).fetchall()
         for mon in monsters:
             db.execute("INSERT INTO monstres_saves (id_saves, id_monstres, hp_actuels) VALUES (?, ?, ?)", (save_id, mon["id"], mon["hp_actuels"]))
         
